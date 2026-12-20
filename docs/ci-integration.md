@@ -2,7 +2,7 @@
 
 PipelineProbe is designed to run seamlessly in your continuous integration pipelines. By failing a build when regressions are detected, it acts as an automated quality gate for your data platform.
 
-The examples below install `pipelineprobe==0.3.2` from PyPI. Pin the version so CI stays reproducible; drop the pin to track the latest release, or install `"pipelineprobe[cloud]==0.3.2"` if the job audits BigQuery or Snowflake.
+The examples below install `pipelineprobe==0.4.0` from PyPI. Pin the version so CI stays reproducible; drop the pin to track the latest release, or install `"pipelineprobe[cloud]==0.4.0"` if the job audits BigQuery or Snowflake.
 
 ---
 
@@ -12,7 +12,7 @@ A ready-to-use workflow is available at [`examples/github-actions/pipelineprobe.
 
 ```yaml
       - name: Install PipelineProbe
-        run: pip install pipelineprobe==0.3.2
+        run: pip install pipelineprobe==0.4.0
 
       - name: Run PipelineProbe Audit
         env:
@@ -78,7 +78,7 @@ pipelineprobe:audit:
     PIPELINEPROBE_AIRFLOW_PASSWORD: $AIRFLOW_PASSWORD
     PIPELINEPROBE_WAREHOUSE_DSN: $WAREHOUSE_DSN
   script:
-    - pip install pipelineprobe==0.3.2
+    - pip install pipelineprobe==0.4.0
     - pipelineprobe audit --config pipelineprobe.yml --format both --fail-on-critical 5
   artifacts:
     when: always
