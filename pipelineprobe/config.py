@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from pydantic_settings import BaseSettings
 
 # Valid rule names that can have their severity overridden via YAML config.
@@ -22,6 +22,9 @@ VALID_SEVERITIES = {"critical", "warning", "info"}
 # Orchestrator types supported by the CLI router.
 SUPPORTED_ORCHESTRATORS = {"airflow", "prefect", "dagster"}
 
+# Airflow REST API generations the connector speaks.
+AIRFLOW_API_VERSIONS = {"auto", "v1", "v2"}
+
 
 class AirflowConfig(BaseModel):
     """Generic orchestrator configuration.
@@ -31,6 +34,13 @@ class AirflowConfig(BaseModel):
     * ``airflow``  — Apache Airflow REST API (≥ 2.0)
     * ``prefect``  — Prefect 2 / 3 (Server or Cloud)
     * ``dagster``  — Dagster (open-source or Dagster Cloud)
+
+    For Airflow, ``api_version`` picks the REST API generation:
+
+    * ``v1``   — Airflow 2.x: ``/api/v1`` with basic auth (username/password)
+    * ``v2``   — Airflow 3.x: ``/api/v2`` with a JWT from ``POST /auth/token``
+      (or a pre-issued token in ``api_key``)
+    * ``auto`` — probe ``/api/v2/monitor/health`` and use v2 if it answers
     """
 
     type: str = "airflow"
@@ -43,6 +53,18 @@ class AirflowConfig(BaseModel):
     api_key: str | None = None
     verify_ssl: bool = False
     lookback_days: int = 14
+    # Airflow REST API generation: auto | v1 (Airflow 2) | v2 (Airflow 3).
+    api_version: str = "auto"
+
+    @field_validator("api_version")
+    @classmethod
+    def _check_api_version(cls, value: str) -> str:
+        value = (value or "auto").lower()
+        if value not in AIRFLOW_API_VERSIONS:
+            raise ValueError(
+                f"api_version must be one of {sorted(AIRFLOW_API_VERSIONS)}, got {value!r}"
+            )
+        return value
 
 
 class DbtConfig(BaseModel):

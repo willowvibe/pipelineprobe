@@ -10,6 +10,15 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Airflow 3 support: the Airflow connector now speaks REST API v2
+  (`/api/v2`) with JWT auth from `POST /auth/token`, or a pre-issued token in
+  `orchestrator.api_key`. New `orchestrator.api_version` setting
+  (`auto` | `v1` | `v2`, default `auto`): `auto` probes
+  `/api/v2/monitor/health` and falls back to v1, so Airflow 2 setups behave as
+  before. v2 fields are mapped onto the existing models (`is_stale` → inactive,
+  nullable `logical_date` → `start_date` / `run_after` fallback, runs ordered
+  by `-run_after`). `pipelineprobe doctor` reports the API version, the
+  Airflow 3 triggerer and DAG processor health, and whether the login works.
 - dbt rule `check_missing_descriptions`: flags models with an empty or
   whitespace-only `description` in `manifest.json` as `info`, so existing
   health scores are not affected. `DbtModel` gains a `description` field.

@@ -9,7 +9,11 @@ import typer
 
 from pipelineprobe import __version__
 from pipelineprobe.config import SUPPORTED_ORCHESTRATORS, load_config
-from pipelineprobe.connectors.airflow import AirflowConnector
+from pipelineprobe.connectors.airflow import (
+    AirflowConnector,
+    detect_api_version,
+    fetch_airflow_token,
+)
 from pipelineprobe.connectors.dagster import DagsterConnector
 from pipelineprobe.connectors.dbt import DbtConnector
 from pipelineprobe.connectors.postgres import PostgresConnector
@@ -298,6 +302,8 @@ orchestrator:
   base_url: "http://localhost:8080"
   username: "admin"
   # Set PIPELINEPROBE_AIRFLOW_PASSWORD in environment instead of hardcoding here
+  # Airflow REST API: auto (detect) | v1 (Airflow 2) | v2 (Airflow 3, JWT login)
+  api_version: auto
 
   # Prefect / Dagster Cloud: set api_key to your personal access token.
   # api_key: ""
@@ -389,17 +395,31 @@ def doctor(
             timeout=10.0,
         ) as client:
             if orch_type == "airflow":
-                resp = client.get("/api/v1/health")
+                api_version = cfg.orchestrator.api_version
+                if api_version == "auto":
+                    api_version = detect_api_version(
+                        cfg.orchestrator.base_url, cfg.orchestrator.verify_ssl
+                    )
+                if api_version == "v2":
+                    # Airflow 3's health endpoint is public; no auth needed.
+                    resp = client.get("/api/v2/monitor/health", auth=None)
+                else:
+                    resp = client.get("/api/v1/health")
                 resp.raise_for_status()
                 health = resp.json()
-                meta_status = health.get("metadatabase", {}).get("status", "unknown")
-                sched_status = health.get("scheduler", {}).get("status", "unknown")
                 typer.secho(
                     f"  Connection:   OK  ({cfg.orchestrator.base_url})",
                     fg=typer.colors.GREEN,
                 )
-                _print_status_line("  Metadatabase:", meta_status)
-                _print_status_line("  Scheduler:   ", sched_status)
+                airflow_major = "Airflow 3" if api_version == "v2" else "Airflow 2"
+                typer.echo(f"  API:          {api_version} ({airflow_major})")
+                components = [("Metadatabase:", "metadatabase"), ("Scheduler:   ", "scheduler")]
+                if api_version == "v2":
+                    components += [("Triggerer:   ", "triggerer"), ("DagProcessor:", "dag_processor")]
+                for label, key in components:
+                    _print_status_line(f"  {label}", (health.get(key) or {}).get("status", "unknown"))
+                if api_version == "v2":
+                    all_ok = _check_airflow3_login(cfg.orchestrator) and all_ok
 
             elif orch_type == "prefect":
                 # Prefect health endpoint available in both Server and Cloud
@@ -596,6 +616,32 @@ def doctor(
         )
         raise typer.Exit(code=1)
 
+
+
+def _check_airflow3_login(orch) -> bool:
+    """Prove Airflow 3 credentials work: the v2 health probe never sends them."""
+    if orch.api_key:
+        typer.echo("  Auth:         bearer token from api_key (not verified)")
+        return True
+    if not (orch.username and orch.password):
+        typer.secho(
+            "  Auth:         MISSING  (set username/password or api_key)",
+            fg=typer.colors.RED,
+        )
+        return False
+    try:
+        fetch_airflow_token(orch.base_url, orch.username, orch.password, orch.verify_ssl)
+    except httpx.HTTPStatusError as exc:
+        typer.secho(
+            f"  Auth:         FAIL  (/auth/token HTTP {exc.response.status_code})",
+            fg=typer.colors.RED,
+        )
+        return False
+    except Exception as exc:
+        typer.secho(f"  Auth:         FAIL  ({exc})", fg=typer.colors.RED)
+        return False
+    typer.secho("  Auth:         OK  (JWT from /auth/token)", fg=typer.colors.GREEN)
+    return True
 
 def _print_status_line(label: str, status: str) -> None:
     """Print a labelled status value coloured green/red based on 'healthy'."""
