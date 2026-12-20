@@ -9,6 +9,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [0.4.0] — 2026-12-20
+
 ### Added
 - Airflow 3 support: the Airflow connector now speaks REST API v2
   (`/api/v2`) with JWT auth from `POST /auth/token`, or a pre-issued token in
@@ -22,6 +26,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - dbt rule `check_missing_descriptions`: flags models with an empty or
   whitespace-only `description` in `manifest.json` as `info`, so existing
   health scores are not affected. `DbtModel` gains a `description` field.
+- Retry-duplicates diagnostic example (`examples/retry-duplicates/`): a local
+  Docker stack showing a green Airflow run that doubles rows after a task
+  retry, with a transaction-safe fix and the supporting evidence.
+- Sample diagnostic page (`site/diagnostic-sample/`): the retry-duplicates
+  report published as a standalone HTML walkthrough.
 
 ---
 
@@ -173,7 +182,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
-[Unreleased]: https://github.com/willowvibe/pipelineprobe/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/willowvibe/pipelineprobe/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/willowvibe/pipelineprobe/releases/tag/v0.4.0
 [0.3.2]: https://github.com/willowvibe/pipelineprobe/releases/tag/v0.3.2
 [0.3.1]: https://github.com/willowvibe/pipelineprobe/releases/tag/v0.3.1
 [0.3.0]: https://github.com/willowvibe/pipelineprobe/releases/tag/v0.3.0
