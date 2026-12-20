@@ -1,0 +1,32 @@
+{
+  "dag_id": "orders_daily_fixed",
+  "dag_run_id": "retry_duplicates_2026_12_19",
+  "duration": 0.153684,
+  "end_date": "2026-12-20T17:19:44.425793+00:00",
+  "execution_date": "2026-12-19T00:00:00+00:00",
+  "executor_config": "{}",
+  "hostname": "01761b6a4983",
+  "map_index": -1,
+  "max_tries": 1,
+  "note": null,
+  "operator": "PythonOperator",
+  "pid": 290,
+  "pool": "default_pool",
+  "pool_slots": 1,
+  "priority_weight": 1,
+  "queue": "default",
+  "queued_when": "2026-12-20T17:19:43.837341+00:00",
+  "rendered_fields": {
+    "op_args": [],
+    "op_kwargs": {},
+    "templates_dict": null
+  },
+  "sla_miss": null,
+  "start_date": "2026-12-20T17:19:44.272109+00:00",
+  "state": "success",
+  "task_id": "load_orders",
+  "trigger": null,
+  "triggerer_job": null,
+  "try_number": 2,
+  "unixname": "airflow"
+}

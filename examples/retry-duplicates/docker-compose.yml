@@ -1,0 +1,104 @@
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.7.1
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__FERNET_KEY: "81HqDtbqAywKSOumSha3BhWNOdQ26slT6K0YaZeZyPs="
+    AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+    AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session"
+    AIRFLOW_CONN_WAREHOUSE: "postgresql://airflow:airflow@postgres:5432/warehouse"
+  volumes:
+    - ./dags:/opt/airflow/dags:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:13
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - ./init-warehouse.sql:/docker-entrypoint-initdb.d/01-warehouse.sql:ro
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  airflow-init:
+    <<: *airflow-common
+    command:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+        airflow db init
+        if airflow users list --output plain 2>/dev/null | awk '{print $2}' | grep -qx admin; then
+          echo "airflow-init: user 'admin' already exists, reusing it."
+        else
+          airflow users create \
+            --username admin \
+            --password admin \
+            --firstname Airflow \
+            --lastname Admin \
+            --role Admin \
+            --email admin@example.com
+          echo "airflow-init: created user 'admin'."
+        fi
+        touch /tmp/airflow-init-complete
+        exec sleep infinity
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/airflow-init-complete"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    restart: "no"
+
+  airflow:
+    <<: *airflow-common
+    command: standalone
+    ports:
+      - "8081:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_healthy
+    restart: unless-stopped
+
+  runner:
+    build:
+      context: ../..
+    volumes:
+      - ./run-scenario.sh:/app/retry-duplicates/run-scenario.sh:ro
+      - ./pipelineprobe.yml:/app/retry-duplicates/pipelineprobe.yml:ro
+      - ./evidence:/app/retry-duplicates/evidence
+    entrypoint: ["/bin/bash", "/app/retry-duplicates/run-scenario.sh"]
+    environment:
+      AIRFLOW_URL: http://airflow:8080
+      AIRFLOW_USER: admin
+      AIRFLOW_PASSWORD: admin
+      PIPELINEPROBE_CONFIG: /app/retry-duplicates/pipelineprobe.yml
+      WAREHOUSE_DSN: postgresql://airflow:airflow@postgres:5432/warehouse
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  postgres-db-volume:

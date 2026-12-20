@@ -1,0 +1,18 @@
+orchestrator:
+  type: airflow
+  base_url: http://airflow:8080
+  username: admin
+  password: admin
+
+warehouse:
+  type: postgres
+  dsn: postgresql://airflow:airflow@postgres:5432/warehouse
+
+report:
+  output_dir: /tmp/retry-duplicates-reports
+  format: both
+  include_cost_section: false
+  fail_on_critical: 10
+
+rules:
+  stale_threshold_days: 7
