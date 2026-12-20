@@ -21,12 +21,14 @@ A narrated demo (the GIF above is a short preview) on synthetic sample data from
 
 | Area | What it checks |
 |---|---|
-| **Airflow** | DAG failure rates, tasks with no retries, stale DAGs |
+| **Airflow** (2.x and 3.x) | DAG failure rates, tasks with no retries, stale DAGs |
 | **dbt** | Models with zero tests, models whose last run failed, models with no description |
 | **Warehouse** | Postgres: very large tables, tables missing `created_at` / `updated_at`. BigQuery / Snowflake: opt-in cost insights |
 | **Report** | 0–100 health score, critical / warning / info counts, severity filter, HTML + JSON |
 
-PipelineProbe makes no SLA findings: Airflow 2.7.1 does not expose task SLA configuration through its API, so the audit deliberately makes no such claim.
+PipelineProbe makes no SLA findings: Airflow 2.7.1 does not expose task SLA configuration through its API, and Airflow 3 removed task SLAs, so the audit deliberately makes no such claim.
+
+Airflow 2 is read through `/api/v1` with basic auth. Airflow 3 (including Cloud Composer 3, MWAA and Astro on Airflow 3) is read through `/api/v2`: PipelineProbe logs in at `POST /auth/token` with the configured username and password, or uses a pre-issued token from `orchestrator.api_key`. The API version is detected automatically; set `orchestrator.api_version` to `v1` or `v2` to skip detection.
 
 ## Install
 
