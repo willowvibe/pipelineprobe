@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sample Airflow DAG Diagnostic: duplicate rows after a retry | PipelineProbe</title>
+    <meta name="description" content="A sample one-DAG diagnostic on synthetic data: orders_daily shows success but its partition holds 48 rows for 24 distinct orders after a task retry. Cause, fix and verification included.">
+    <link rel="canonical" href="https://willowvibe.github.io/pipelineprobe/diagnostic-sample/">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary:        #6366f1;
+            --primary-dark:   #4f46e5;
+            --bg:             #f1f5f9;
+            --card-bg:        #ffffff;
+            --text-main:      #0f172a;
+            --text-muted:     #64748b;
+            --critical:       #ef4444;
+            --warning:        #f59e0b;
+            --success:        #10b981;
+            --border:         #e2e8f0;
+            --code-bg:        #0f172a;
+            --radius:         12px;
+            --shadow-sm:      0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg);
+            color: var(--text-main);
+            line-height: 1.6;
+        }
+        a { color: var(--primary-dark); }
+        .demo-banner {
+            background: #fef3c7;
+            border-bottom: 1px solid #fcd34d;
+            color: #78350f;
+            text-align: center;
+            font-size: 14px;
+            font-weight: 600;
+            padding: 10px 16px;
+        }
+        .topbar {
+            background: var(--card-bg);
+            border-bottom: 1px solid var(--border);
+            box-shadow: var(--shadow-sm);
+            padding: 0 24px;
+        }
+        .topbar-inner {
+            max-width: 860px;
+            margin: 0 auto;
+            height: 56px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+        .brand-icon {
+            width: 30px; height: 30px;
+            background: linear-gradient(135deg, var(--primary), #a855f7);
+            border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            color: #fff; font-size: 13px; font-weight: 800;
+        }
+        .brand-name {
+            font-size: 15px; font-weight: 700;
+            background: linear-gradient(135deg, var(--primary), #a855f7);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+        }
+        .topbar-meta { font-size: 12px; color: var(--text-muted); }
+        .container { max-width: 860px; margin: 0 auto; padding: 32px 20px 72px; }
+        h1 { font-size: 26px; line-height: 1.25; margin-bottom: 6px; }
+        .lede { color: var(--text-muted); font-size: 14px; margin-bottom: 24px; }
+        .meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+        .chip {
+            font-size: 12px; font-weight: 600; padding: 3px 10px;
+            border-radius: 999px; background: #e0e7ff; color: #3730a3;
+        }
+        .chip.bad { background: #fee2e2; color: #991b1b; }
+        .chip.good { background: #d1fae5; color: #065f46; }
+        section.card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+            padding: 22px 24px;
+            margin-bottom: 16px;
+        }
+        h2 { font-size: 18px; margin-bottom: 10px; }
+        h3 { font-size: 14px; margin: 16px 0 6px; color: var(--text-muted); font-weight: 600; }
+        p, ul, ol { font-size: 15px; margin-bottom: 10px; }
+        ul, ol { padding-left: 22px; }
+        li { margin-bottom: 4px; }
+        code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; background: #eef2ff; padding: 1px 5px; border-radius: 4px; }
+        pre {
+            background: var(--code-bg);
+            color: #e2e8f0;
+            border-radius: 8px;
+            padding: 14px 16px;
+            overflow-x: auto;
+            font-size: 12.5px;
+            line-height: 1.5;
+            margin-bottom: 10px;
+        }
+        pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+        table { border-collapse: collapse; width: 100%; font-size: 14px; margin-bottom: 10px; display: block; overflow-x: auto; }
+        th, td { border: 1px solid var(--border); padding: 6px 12px; text-align: left; white-space: nowrap; }
+        th { background: #f8fafc; }
+        .demo-label { font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+        .demo-frame {
+            position: relative;
+            aspect-ratio: 16 / 9;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #0f172a;
+            border: 1px solid #334155;
+        }
+        .demo-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #0f172a;
+            display: block;
+        }
+        .play-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, rgba(15, 23, 42, 0.38), rgba(15, 23, 42, 0.04) 62%);
+            pointer-events: none;
+        }
+        .play-overlay[hidden] { display: none; }
+        .play-button {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 0;
+            border: 0;
+            background: none;
+            color: #fff;
+            cursor: pointer;
+            pointer-events: auto;
+        }
+        .play-circle {
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.96);
+            color: var(--primary-dark);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.7);
+        }
+        .play-circle svg { margin-left: 3px; }
+        .play-text {
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.55);
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .unmute-btn {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 12px;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            background: rgba(15, 23, 42, 0.62);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .unmute-btn[hidden] { display: none; }
+        footer { font-size: 14px; color: var(--text-muted); margin-top: 24px; }
+        footer a { margin-right: 14px; }
+        @media (max-width: 600px) {
+            h1 { font-size: 21px; }
+            section.card { padding: 18px 16px; }
+            .topbar { padding: 0 14px; }
+            .topbar-meta { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="demo-banner" role="note">Demo on synthetic data. Not a client engagement.</div>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="../" aria-label="PipelineProbe home">
+                <span class="brand-icon" aria-hidden="true">PP</span>
+                <span class="brand-name">PipelineProbe</span>
+            </a>
+            <span class="topbar-meta">Sample diagnostic report</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <h1>Airflow DAG diagnostic: green run, doubled rows</h1>
+        <p class="lede">A sample of what a one-DAG diagnostic looks like. Every number below was captured from a real run of the demo stack in <code>examples/retry-duplicates</code>, using synthetic data.</p>
+        <div class="meta-row">
+            <span class="chip">DAG: orders_daily</span>
+            <span class="chip">Task: load_orders</span>
+            <span class="chip">Logical date: 2026-12-19</span>
+            <span class="chip bad">Confidence: High</span>
+        </div>
+
+        <section class="card" id="demo" aria-label="Watch the walkthrough">
+            <p class="demo-label">Watch the walkthrough</p>
+            <div class="demo-frame" id="demo-frame">
+                <video
+                    class="demo-video"
+                    id="demo-video"
+                    autoplay
+                    muted
+                    playsinline
+                    controls
+                    preload="auto"
+                    poster="../assets/diagnostic-poster.jpg"
+                    aria-label="Narrated PipelineProbe diagnostic walkthrough">
+                    <source src="../assets/pipelineprobe-diagnostic-demo.mp4" type="video/mp4">
+                    <source src="https://github.com/willowvibe/pipelineprobe/releases/download/v0.3.2/pipelineprobe-diagnostic-demo.mp4" type="video/mp4">
+                    Your browser cannot play this video.
+                    <a href="https://github.com/willowvibe/pipelineprobe/releases/download/v0.3.2/pipelineprobe-diagnostic-demo.mp4">Download the walkthrough from the v0.3.2 release.</a>
+                </video>
+                <div class="play-overlay" id="play-overlay" hidden>
+                    <button class="play-button" id="play-button" type="button" aria-label="Play the diagnostic walkthrough">
+                        <span class="play-circle">
+                            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5-13-7.5Z" fill="currentColor"/></svg>
+                        </span>
+                        <span class="play-text">Play the walkthrough</span>
+                    </button>
+                </div>
+                <button class="unmute-btn" id="unmute-btn" type="button" aria-label="Unmute walkthrough audio" hidden>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M11 5 6 9H3v6h3l5 4V5Z"/>
+                        <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+                        <path d="M18.5 5.5a9 9 0 0 1 0 13"/>
+                    </svg>
+                    Unmute
+                </button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Summary</h2>
+            <p>DAG <code>orders_daily</code>, task <code>load_orders</code> shows <strong>success</strong> for 2026-12-19, but the target partition in <code>analytics.daily_orders</code> holds <strong>48 rows for 24 distinct orders</strong>. The source table has 24 orders for that date. The run is green and the data is wrong.</p>
+        </section>
+
+        <section class="card">
+            <h2>Impact</h2>
+            <ul>
+                <li>Every order in the 2026-12-19 partition is counted twice, so revenue and order counts for that day are doubled.</li>
+                <li>Any downstream report or model reading this partition is wrong, and nothing alerts because the run succeeded.</li>
+                <li>It repeats whenever a retry follows a committed write, so it will happen again on the next transient failure.</li>
+            </ul>
+        </section>
+
+        <section class="card">
+            <h2>Evidence</h2>
+            <h3>Try 1: inserts 24 rows, then fails</h3>
+<pre><code>Starting attempt 1 of 2
+Inserted 24 rows into analytics.daily_orders for 2026-12-19
+Publishing load stats for 2026-12-19 (attempt 1)...
+ERROR - Task failed with exception
+TimeoutError: Timed out publishing load stats after 30s
+Marking task as UP_FOR_RETRY. dag_id=orders_daily, task_id=load_orders</code></pre>
+            <h3>Try 2: inserts the same 24 rows again, succeeds</h3>
+<pre><code>Starting attempt 2 of 2
+Inserted 24 rows into analytics.daily_orders for 2026-12-19
+Load stats published for 2026-12-19 on attempt 2
+Marking task as SUCCESS. dag_id=orders_daily, task_id=load_orders</code></pre>
+            <h3>Duplicate check on the partition</h3>
+<pre><code>SELECT COUNT(*) AS rows,
+       COUNT(DISTINCT order_id) AS distinct_order_ids
+FROM analytics.daily_orders
+WHERE order_date = DATE '2026-12-19'
+
+rows | distinct_order_ids
+-----+-------------------
+48   | 24</code></pre>
+            <p>A second query grouping by <code>order_id</code> returns all 24 ids (101 to 124) with a count of 2.</p>
+            <h3>Why a run-level audit alone did not catch it</h3>
+            <p>PipelineProbe audited both demo DAGs and scored them <strong>100 with 0 issues</strong>, because every run ended in success. That is why a diagnosis looks at task tries and the data itself, not only run state.</p>
+        </section>
+
+        <section class="card">
+            <h2>Likely cause</h2>
+            <p>A non-idempotent append was committed before a later step in the same task failed. <code>load_orders</code> inserts the day's orders with autocommit on, then publishes load stats in the same task. When the publish timed out, Airflow retried the whole task, and the insert ran again on top of the rows already committed.</p>
+            <p><strong>Confidence: High.</strong> The two tries, the repeated insert and the 48/24 row counts all line up.</p>
+        </section>
+
+        <section class="card">
+            <h2>Recommended fix</h2>
+            <p>Make the partition load idempotent: delete and insert in one transaction, so a retry replaces the partition instead of adding to it.</p>
+<pre><code>BEGIN;
+DELETE FROM analytics.daily_orders WHERE order_date = DATE '2026-12-19';
+INSERT INTO analytics.daily_orders (order_id, order_date, customer_id, amount)
+SELECT order_id, order_date, customer_id, amount
+FROM raw.orders
+WHERE order_date = DATE '2026-12-19';
+COMMIT;</code></pre>
+            <p>Alternatively, MERGE or upsert on <code>order_id</code>. Also move the stats publish into its own downstream task, so a publish failure does not rerun the load.</p>
+        </section>
+
+        <section class="card">
+            <h2>Verification</h2>
+            <p>Run the same logical date twice in staging and check that rows equal distinct order ids. The demo's fixed DAG, <code>orders_daily_fixed</code>, was run with the same forced failure on try 1:</p>
+            <table>
+                <thead><tr><th>DAG</th><th>Tries</th><th>Rows</th><th>Distinct orders</th></tr></thead>
+                <tbody>
+                    <tr><td>orders_daily</td><td>2</td><td>48</td><td>24</td></tr>
+                    <tr><td>orders_daily_fixed</td><td>2</td><td>24</td><td>24</td></tr>
+                </tbody>
+            </table>
+            <p>Then add a uniqueness test on <code>order_id</code> per partition (a dbt <code>unique</code> test, or a SQL check) so a repeat fails loudly instead of passing silently.</p>
+        </section>
+
+        <section class="card">
+            <h2>Ruled out</h2>
+            <ul>
+                <li><strong>Duplicates in the source.</strong> <code>raw.orders</code> has a primary key on <code>order_id</code> (see <code>init-warehouse.sql</code>), and holds 24 rows for the date.</li>
+                <li><strong>A double trigger.</strong> There is one DAG run id (<code>retry_duplicates_2026_12_19</code>) with two tries of one task, as the task instance JSON shows (<code>try_number</code> 2).</li>
+            </ul>
+        </section>
+
+        <footer>
+            <a href="https://github.com/willowvibe/pipelineprobe/tree/main/examples/retry-duplicates">Reproduce it: examples/retry-duplicates</a>
+            <a href="../">Back to the PipelineProbe landing page</a>
+        </footer>
+    </main>
+    <script>
+        (function () {
+            'use strict';
+
+            var video = document.getElementById('demo-video');
+            if (!video) { return; }
+
+            var playOverlay = document.getElementById('play-overlay');
+            var playButton = document.getElementById('play-button');
+            var unmuteButton = document.getElementById('unmute-btn');
+            var motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+            var observer = null;
+
+            function syncPlayerState() {
+                var paused = video.paused || video.ended;
+                if (playOverlay) { playOverlay.hidden = !paused; }
+                if (unmuteButton) { unmuteButton.hidden = paused || !video.muted; }
+            }
+
+            function playVideo() {
+                var attempt = video.play();
+                if (attempt && typeof attempt.catch === 'function') {
+                    attempt.catch(function () { syncPlayerState(); });
+                }
+            }
+
+            function stopAutoplay() {
+                if (observer) {
+                    observer.disconnect();
+                    observer = null;
+                }
+                video.pause();
+                syncPlayerState();
+            }
+
+            function startAutoplay() {
+                if (observer) { return; }
+                playVideo();
+                if (typeof IntersectionObserver !== 'function') { return; }
+                observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            playVideo();
+                        } else {
+                            video.pause();
+                        }
+                    });
+                }, { threshold: 0.25 });
+                observer.observe(video);
+            }
+
+            if (playButton) {
+                playButton.addEventListener('click', function () {
+                    video.muted = false;
+                    video.volume = 1;
+                    playVideo();
+                    syncPlayerState();
+                });
+            }
+
+            if (unmuteButton) {
+                unmuteButton.addEventListener('click', function () {
+                    video.muted = false;
+                    video.volume = 1;
+                    playVideo();
+                    syncPlayerState();
+                });
+            }
+
+            ['play', 'pause', 'ended', 'volumechange', 'loadedmetadata'].forEach(function (eventName) {
+                video.addEventListener(eventName, syncPlayerState);
+            });
+
+            function applyMotionPreference() {
+                if (motionQuery && motionQuery.matches) {
+                    video.autoplay = false;
+                    stopAutoplay();
+                } else {
+                    startAutoplay();
+                }
+            }
+
+            applyMotionPreference();
+            syncPlayerState();
+
+            if (motionQuery) {
+                if (typeof motionQuery.addEventListener === 'function') {
+                    motionQuery.addEventListener('change', applyMotionPreference);
+                } else if (typeof motionQuery.addListener === 'function') {
+                    motionQuery.addListener(applyMotionPreference);
+                }
+            }
+        })();
+    </script>
+</body>
+</html>

@@ -38,6 +38,17 @@ jobs:
               echo "::notice::pipelineprobe-demo.mp4 is not published yet; deploying the page with its poster and release fallback."
             }
 
+      - name: Fetch diagnostic demo video (optional)
+        run: |
+          mkdir -p site/assets
+          curl -fL --retry 3 --retry-delay 2 \
+            https://github.com/willowvibe/pipelineprobe/releases/download/v0.3.2/pipelineprobe-diagnostic-demo.mp4 \
+            -o site/assets/pipelineprobe-diagnostic-demo.mp4 \
+            || {
+              rm -f site/assets/pipelineprobe-diagnostic-demo.mp4
+              echo "::notice::pipelineprobe-diagnostic-demo.mp4 is not published yet; deploying the page with its poster and release fallback."
+            }
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

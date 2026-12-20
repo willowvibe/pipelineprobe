@@ -1,0 +1,19 @@
+{
+  "summary": {
+    "score": 100,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 0,
+    "total_issues": 0,
+    "dag_count": 2,
+    "score_formula": "score = 100 - min(90, 0.000 criticals/DAG \u00d7 200) - min(20, 0.000 warnings/DAG \u00d7 40)",
+    "metadata": {
+      "orchestrator_url": "http://airflow:8080",
+      "orchestrator_type": "airflow",
+      "warehouse_type": "postgres",
+      "dbt_target": "prod",
+      "cost_insights_enabled": false
+    }
+  },
+  "issues": []
+}

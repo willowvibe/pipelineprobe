@@ -1,0 +1,27 @@
+Duplicate check for analytics.daily_orders_fixed, partition 2026-12-19
+==========================================================
+Synthetic demo data.
+
+Query 1: row count vs distinct order_id
+SELECT COUNT(*) AS rows,
+       COUNT(DISTINCT order_id) AS distinct_order_ids
+FROM analytics.daily_orders_fixed
+WHERE order_date = DATE '2026-12-19'
+
+Result:
+rows | distinct_order_ids
+-----+-------------------
+24   | 24                
+
+Query 2: duplicated order_id values
+SELECT order_id, COUNT(*) AS row_count
+FROM analytics.daily_orders_fixed
+WHERE order_date = DATE '2026-12-19'
+GROUP BY order_id
+HAVING COUNT(*) > 1
+ORDER BY order_id
+
+Result:
+order_id | row_count
+---------+----------
+(0 rows)

@@ -17,6 +17,14 @@ A narrated demo (the GIF above is a short preview) on synthetic sample data from
 
 [Watch the full narrated demo →](https://willowvibe.github.io/pipelineprobe/#demo)
 
+## How a diagnosis works (demo on synthetic data)
+
+An Airflow task passed on its second try but the partition holds 48 rows for 24 orders; PipelineProbe scored it 100/100, and the diagnosis found the non-idempotent retry.
+
+[![PipelineProbe diagnostic demo on synthetic data](https://raw.githubusercontent.com/willowvibe/pipelineprobe/main/docs/assets/pipelineprobe-diagnostic-demo.gif)](https://willowvibe.github.io/pipelineprobe/diagnostic-sample/#demo)
+
+Reproduce the scenario: [examples/retry-duplicates](https://github.com/willowvibe/pipelineprobe/tree/main/examples/retry-duplicates).
+
 ## What it does
 
 | Area | What it checks |

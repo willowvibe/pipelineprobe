@@ -1,0 +1,57 @@
+{
+  "source_rows": 24,
+  "buggy_rows": 48,
+  "buggy_distinct": 24,
+  "fixed_rows": 24,
+  "fixed_distinct": 24,
+  "duplicated_ids": 24,
+  "duplicated_order_ids": [
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124
+  ],
+  "task_tries": {
+    "orders_daily": 2,
+    "orders_daily_fixed": 2
+  },
+  "final_states": {
+    "orders_daily": "success",
+    "orders_daily_fixed": "success"
+  },
+  "task_states": {
+    "orders_daily": "success",
+    "orders_daily_fixed": "success"
+  },
+  "dag_run_id": "retry_duplicates_2026_12_19",
+  "logical_date": "2026-12-19T00:00:00+00:00",
+  "partition_date": "2026-12-19",
+  "pipelineprobe": {
+    "score": 100,
+    "critical_count": 0,
+    "warning_count": 0,
+    "info_count": 0,
+    "total_issues": 0,
+    "dag_count": 2
+  }
+}
