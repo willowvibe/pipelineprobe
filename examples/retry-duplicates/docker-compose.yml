@@ -1,12 +1,14 @@
 x-airflow-common: &airflow-common
-  image: apache/airflow:2.7.1
+  image: apache/airflow:3.4.0-python3.12
   environment: &airflow-common-env
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
     AIRFLOW__CORE__FERNET_KEY: "81HqDtbqAywKSOumSha3BhWNOdQ26slT6K0YaZeZyPs="
     AIRFLOW__CORE__LOAD_EXAMPLES: "False"
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
-    AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session"
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin"
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: "/tmp/simple_auth_manager_passwords.json"
+    AIRFLOW__API_AUTH__JWT_SECRET: "retry-duplicates-demo-jwt-secret-key-0123456789abcdef"
     AIRFLOW_CONN_WAREHOUSE: "postgresql://airflow:airflow@postgres:5432/warehouse"
   volumes:
     - ./dags:/opt/airflow/dags:ro
@@ -38,19 +40,7 @@ services:
       - -c
       - |
         set -euo pipefail
-        airflow db init
-        if airflow users list --output plain 2>/dev/null | awk '{print $2}' | grep -qx admin; then
-          echo "airflow-init: user 'admin' already exists, reusing it."
-        else
-          airflow users create \
-            --username admin \
-            --password admin \
-            --firstname Airflow \
-            --lastname Admin \
-            --role Admin \
-            --email admin@example.com
-          echo "airflow-init: created user 'admin'."
-        fi
+        airflow db migrate
         touch /tmp/airflow-init-complete
         exec sleep infinity
     healthcheck:
@@ -63,11 +53,18 @@ services:
 
   airflow:
     <<: *airflow-common
-    command: standalone
+    # SimpleAuthManager opens its passwords file for writing, so it cannot be a
+    # read-only mount: write the fixed demo login (admin/admin) at startup.
+    command:
+      - bash
+      - -c
+      - |
+        echo '{"admin": "admin"}' > /tmp/simple_auth_manager_passwords.json
+        exec airflow standalone
     ports:
       - "8081:8080"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v2/monitor/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 30

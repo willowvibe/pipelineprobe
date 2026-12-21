@@ -2,7 +2,7 @@
 
 > **Demo on synthetic data. Not a client engagement.**
 
-DAG `orders_daily` · task `load_orders` · logical date 2026-12-19 · Confidence: High
+DAG `orders_daily` · task `load_orders` · logical date 2026-12-19 · Airflow 3.4 · Confidence: High
 
 ## Summary
 
@@ -21,21 +21,18 @@ date. The run is green and the data is wrong.
 Try 1: inserts 24 rows, then fails.
 
 ```text
-Starting attempt 1 of 2
 Inserted 24 rows into analytics.daily_orders for 2026-12-19
 Publishing load stats for 2026-12-19 (attempt 1)...
 ERROR - Task failed with exception
-TimeoutError: Timed out publishing load stats after 30s
-Marking task as UP_FOR_RETRY. dag_id=orders_daily, task_id=load_orders
+  TimeoutError: Timed out publishing load stats after 30s
 ```
 
 Try 2: inserts the same 24 rows again, succeeds.
 
 ```text
-Starting attempt 2 of 2
 Inserted 24 rows into analytics.daily_orders for 2026-12-19
 Load stats published for 2026-12-19 on attempt 2
-Marking task as SUCCESS. dag_id=orders_daily, task_id=load_orders
+Done. Returned value was: None
 ```
 
 Duplicate check on the partition:

@@ -111,7 +111,7 @@ def test_walkthrough_video_sources_prefer_pages_copy_then_release():
 
     assert sources == [
         "../assets/pipelineprobe-diagnostic-demo.mp4",
-        "https://github.com/willowvibe/pipelineprobe/releases/download/v0.3.2/"
+        "https://github.com/willowvibe/pipelineprobe/releases/download/v0.4.0/"
         "pipelineprobe-diagnostic-demo.mp4",
     ]
 

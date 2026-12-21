@@ -210,6 +210,7 @@
             <span class="chip">DAG: orders_daily</span>
             <span class="chip">Task: load_orders</span>
             <span class="chip">Logical date: 2026-12-19</span>
+            <span class="chip">Airflow 3.4</span>
             <span class="chip bad">Confidence: High</span>
         </div>
 
@@ -227,9 +228,9 @@
                     poster="../assets/diagnostic-poster.jpg"
                     aria-label="Narrated PipelineProbe diagnostic walkthrough">
                     <source src="../assets/pipelineprobe-diagnostic-demo.mp4" type="video/mp4">
-                    <source src="https://github.com/willowvibe/pipelineprobe/releases/download/v0.3.2/pipelineprobe-diagnostic-demo.mp4" type="video/mp4">
+                    <source src="https://github.com/willowvibe/pipelineprobe/releases/download/v0.4.0/pipelineprobe-diagnostic-demo.mp4" type="video/mp4">
                     Your browser cannot play this video.
-                    <a href="https://github.com/willowvibe/pipelineprobe/releases/download/v0.3.2/pipelineprobe-diagnostic-demo.mp4">Download the walkthrough from the v0.3.2 release.</a>
+                    <a href="https://github.com/willowvibe/pipelineprobe/releases/download/v0.4.0/pipelineprobe-diagnostic-demo.mp4">Download the walkthrough from the v0.4.0 release.</a>
                 </video>
                 <div class="play-overlay" id="play-overlay" hidden>
                     <button class="play-button" id="play-button" type="button" aria-label="Play the diagnostic walkthrough">
@@ -267,17 +268,14 @@
         <section class="card">
             <h2>Evidence</h2>
             <h3>Try 1: inserts 24 rows, then fails</h3>
-<pre><code>Starting attempt 1 of 2
-Inserted 24 rows into analytics.daily_orders for 2026-12-19
+<pre><code>Inserted 24 rows into analytics.daily_orders for 2026-12-19
 Publishing load stats for 2026-12-19 (attempt 1)...
 ERROR - Task failed with exception
-TimeoutError: Timed out publishing load stats after 30s
-Marking task as UP_FOR_RETRY. dag_id=orders_daily, task_id=load_orders</code></pre>
+  TimeoutError: Timed out publishing load stats after 30s</code></pre>
             <h3>Try 2: inserts the same 24 rows again, succeeds</h3>
-<pre><code>Starting attempt 2 of 2
-Inserted 24 rows into analytics.daily_orders for 2026-12-19
+<pre><code>Inserted 24 rows into analytics.daily_orders for 2026-12-19
 Load stats published for 2026-12-19 on attempt 2
-Marking task as SUCCESS. dag_id=orders_daily, task_id=load_orders</code></pre>
+Done. Returned value was: None</code></pre>
             <h3>Duplicate check on the partition</h3>
 <pre><code>SELECT COUNT(*) AS rows,
        COUNT(DISTINCT order_id) AS distinct_order_ids
