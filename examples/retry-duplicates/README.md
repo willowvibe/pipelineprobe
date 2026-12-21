@@ -27,9 +27,10 @@ docker compose up --build --exit-code-from runner
 docker compose down -v
 ```
 
-The Airflow UI is on host port 8081 (<http://localhost:8081>, user `admin`, password `admin`, local demo
-credentials only) while the stack is up. The `runner` service triggers both DAGs, waits for them,
-runs the duplicate checks and PipelineProbe, and writes everything to `evidence/`.
+The stack runs Apache Airflow 3.4 (REST API v2) on host port 8081 (<http://localhost:8081>, user `admin`,
+password `admin`, local demo credentials only) while it is up. The `runner` service triggers both DAGs
+through the Airflow 3 REST API v2, waits for them, runs the duplicate checks and PipelineProbe, and writes
+everything to `evidence/`.
 
 ## Evidence files
 

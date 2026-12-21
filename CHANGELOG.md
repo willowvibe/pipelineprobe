@@ -9,6 +9,9 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- retry-duplicates example now runs on Airflow 3.4 (REST API v2, SimpleAuthManager); the diagnostic walkthrough was re-recorded on it and is served from the v0.4.0 release.
+
 ---
 
 ## [0.4.0] — 2026-12-20

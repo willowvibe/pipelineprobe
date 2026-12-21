@@ -25,7 +25,6 @@ rm -f "$PROBE_FILE"
 
 echo "==> Waiting for Airflow at ${AIRFLOW_URL} (timeout ${AIRFLOW_WAIT_TIMEOUT}s)..."
 python3 - "$AIRFLOW_URL" "$AIRFLOW_USER" "$AIRFLOW_PASSWORD" "$AIRFLOW_WAIT_TIMEOUT" <<'PY'
-import base64
 import json
 import sys
 import time
@@ -38,16 +37,33 @@ timeout = float(sys.argv[4])
 
 EXPECTED_DAGS = ["orders_daily", "orders_daily_fixed"]
 
-credentials = base64.b64encode(f"{username}:{password}".encode()).decode()
-auth_headers = {
-    "Authorization": f"Basic {credentials}",
-    "Accept": "application/json",
-}
+
+def fetch_token():
+    payload = json.dumps({"username": username, "password": password}).encode()
+    request = urllib.request.Request(
+        f"{base_url}/auth/token",
+        data=payload,
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        body = json.loads(response.read().decode())
+    token = body.get("access_token")
+    if not token:
+        raise RuntimeError("/auth/token returned no access_token")
+    return token
+
+
+token = None
 
 
 def registered_dag_ids():
     request = urllib.request.Request(
-        f"{base_url}/api/v1/dags?limit=100", headers=auth_headers
+        f"{base_url}/api/v2/dags?limit=100",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+        },
     )
     with urllib.request.urlopen(request, timeout=10) as response:
         body = json.loads(response.read().decode())
@@ -59,7 +75,9 @@ last_progress = 0.0
 
 while time.time() < deadline:
     try:
-        with urllib.request.urlopen(f"{base_url}/health", timeout=5) as response:
+        with urllib.request.urlopen(
+            f"{base_url}/api/v2/monitor/health", timeout=5
+        ) as response:
             if response.status != 200:
                 raise RuntimeError(f"HTTP {response.status}")
     except Exception as exc:
@@ -68,6 +86,34 @@ while time.time() < deadline:
             last_progress = time.time()
         time.sleep(3)
         continue
+
+    if token is None:
+        try:
+            token = fetch_token()
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                print(
+                    f"ERROR: Airflow rejected the API credentials (HTTP {exc.code}).",
+                    file=sys.stderr,
+                )
+                raise SystemExit(1)
+            if time.time() - last_progress >= 10:
+                print(
+                    f"    Airflow auth is not ready yet (HTTP {exc.code}); retrying...",
+                    flush=True,
+                )
+                last_progress = time.time()
+            time.sleep(3)
+            continue
+        except Exception as exc:
+            if time.time() - last_progress >= 10:
+                print(
+                    f"    Airflow auth is not ready yet ({exc}); retrying...",
+                    flush=True,
+                )
+                last_progress = time.time()
+            time.sleep(3)
+            continue
 
     try:
         dag_ids = registered_dag_ids()
@@ -119,8 +165,6 @@ PY
 echo "==> Triggering DAGs and capturing task evidence..."
 python3 - "$AIRFLOW_URL" "$AIRFLOW_USER" "$AIRFLOW_PASSWORD" \
     "$LOGICAL_DATE" "$RUN_ID" "$EVIDENCE_DIR" "$AIRFLOW_RUN_TIMEOUT" "$RUN_RESULTS" <<'PY'
-import ast
-import base64
 import json
 import sys
 import time
@@ -138,14 +182,31 @@ run_results_path = Path(sys.argv[8])
 DAGS = ["orders_daily", "orders_daily_fixed"]
 TASK_ID = "load_orders"
 
-credentials = base64.b64encode(f"{username}:{password}".encode()).decode()
+
+def fetch_token():
+    payload = json.dumps({"username": username, "password": password}).encode()
+    req = urllib.request.Request(
+        f"{base_url}/auth/token",
+        data=payload,
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as response:
+        body = json.loads(response.read().decode())
+    token = body.get("access_token")
+    if not token:
+        raise RuntimeError("/auth/token returned no access_token")
+    return token
+
+
+token = fetch_token()
 headers = {
-    "Authorization": f"Basic {credentials}",
+    "Authorization": f"Bearer {token}",
     "Accept": "application/json",
     "Content-Type": "application/json",
 }
 log_headers = {
-    "Authorization": f"Basic {credentials}",
+    "Authorization": f"Bearer {token}",
     "Accept": "application/json",
 }
 
@@ -167,9 +228,61 @@ def request_json(method, path, payload=None):
     return json.loads(body or "{}")
 
 
+def render_log(raw_body):
+    try:
+        parsed = json.loads(raw_body)
+    except json.JSONDecodeError:
+        return raw_body
+
+    content = parsed.get("content") if isinstance(parsed, dict) else parsed
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        lines = []
+        for entry in content:
+            if isinstance(entry, str):
+                lines.append(entry)
+            elif isinstance(entry, dict):
+                timestamp = entry.get("timestamp", "")
+                level = str(entry.get("level", "INFO")).upper()
+                event = entry.get("event")
+                if event is None:
+                    event = (
+                        entry.get("message")
+                        or entry.get("msg")
+                        or entry.get("content")
+                        or ""
+                    )
+                prefix = f"[{timestamp}] " if timestamp else ""
+                lines.append(f"{prefix}{level} - {event}")
+                # Airflow 3 puts the exception in a structured error_detail list.
+                for detail in entry.get("error_detail") or []:
+                    if isinstance(detail, dict) and detail.get("exc_type"):
+                        lines.append(
+                            f"    {detail['exc_type']}: {detail.get('exc_value', '')}"
+                        )
+                for key in (
+                    "exc_info",
+                    "exception",
+                    "stack_trace",
+                    "stacktrace",
+                    "traceback",
+                    "error",
+                ):
+                    extra = entry.get(key)
+                    if extra:
+                        lines.append(str(extra))
+            else:
+                lines.append(str(entry))
+        return "\n".join(lines) + ("\n" if lines else "")
+    if isinstance(parsed, dict):
+        return json.dumps(parsed, indent=2) + "\n"
+    return raw_body
+
+
 for dag_id in DAGS:
     try:
-        request_json("PATCH", f"/api/v1/dags/{dag_id}", {"is_paused": False})
+        request_json("PATCH", f"/api/v2/dags/{dag_id}", {"is_paused": False})
     except urllib.error.HTTPError as exc:
         if exc.code not in (404, 409):
             raise
@@ -179,13 +292,13 @@ for dag_id in DAGS:
         "conf": {},
     }
     try:
-        request_json("POST", f"/api/v1/dags/{dag_id}/dagRuns", payload)
+        request_json("POST", f"/api/v2/dags/{dag_id}/dagRuns", payload)
         print(f"    triggered {dag_id}/{run_id}", flush=True)
     except urllib.error.HTTPError as exc:
         if exc.code != 409:
             raise
         try:
-            request_json("GET", f"/api/v1/dags/{dag_id}/dagRuns/{run_id}")
+            request_json("GET", f"/api/v2/dags/{dag_id}/dagRuns/{run_id}")
         except urllib.error.HTTPError as get_exc:
             if get_exc.code == 404:
                 print(
@@ -208,7 +321,7 @@ while pending and time.time() < deadline:
     for dag_id in pending:
         try:
             body = request_json(
-                "GET", f"/api/v1/dags/{dag_id}/dagRuns/{run_id}"
+                "GET", f"/api/v2/dags/{dag_id}/dagRuns/{run_id}"
             )
         except Exception as exc:
             print(
@@ -260,7 +373,7 @@ task_states = {}
 for dag_id in DAGS:
     _, ti_body = request(
         "GET",
-        f"/api/v1/dags/{dag_id}/dagRuns/{run_id}/taskInstances/{TASK_ID}",
+        f"/api/v2/dags/{dag_id}/dagRuns/{run_id}/taskInstances/{TASK_ID}",
     )
     ti = json.loads(ti_body)
     (evidence_dir / f"task_instance_{dag_id}.json").write_text(
@@ -277,46 +390,11 @@ for dag_id in DAGS:
     for attempt in (1, 2):
         _, raw_body = request(
             "GET",
-            f"/api/v1/dags/{dag_id}/dagRuns/{run_id}/taskInstances/"
+            f"/api/v2/dags/{dag_id}/dagRuns/{run_id}/taskInstances/"
             f"{TASK_ID}/logs/{attempt}?full_content=true",
             request_headers=log_headers,
         )
-        log_text = raw_body
-        for _ in range(3):
-            stripped = log_text.lstrip()
-            if not stripped or stripped[0] not in "[{":
-                if not stripped or stripped[0] != '"':
-                    break
-            try:
-                parsed = json.loads(log_text)
-            except json.JSONDecodeError:
-                try:
-                    parsed = ast.literal_eval(log_text)
-                except (ValueError, SyntaxError):
-                    break
-            if isinstance(parsed, str):
-                log_text = parsed
-                continue
-            if isinstance(parsed, dict) and isinstance(parsed.get("content"), str):
-                log_text = parsed["content"]
-                continue
-            if isinstance(parsed, list):
-                parts = []
-                for item in parsed:
-                    if isinstance(item, dict) and isinstance(item.get("content"), str):
-                        parts.append(item["content"])
-                    elif (
-                        isinstance(item, (list, tuple))
-                        and len(item) >= 2
-                        and isinstance(item[1], str)
-                    ):
-                        parts.append(item[1])
-                    elif isinstance(item, str):
-                        parts.append(item)
-                if parts:
-                    log_text = "".join(parts)
-                    continue
-            break
+        log_text = render_log(raw_body)
         log_path = evidence_dir / f"log_{dag_id}_try{attempt}.txt"
         log_path.write_text(log_text, encoding="utf-8")
         print(f"    saved {log_path.name}", flush=True)

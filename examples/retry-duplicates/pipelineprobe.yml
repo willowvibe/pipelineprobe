@@ -1,6 +1,7 @@
 orchestrator:
   type: airflow
   base_url: http://airflow:8080
+  api_version: v2
   username: admin
   password: admin
 
